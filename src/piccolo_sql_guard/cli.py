@@ -150,7 +150,7 @@ def _print_profile(
         f"  {'file enumeration':<{width}}: {enum_elapsed:7.3f}s  ({file_count} files)",
         file=err,
     )
-    print(f"  {'per-file analysis':<{width}}: {per_file:7.3f}s  (PQS001-003)", file=err)
+    print(f"  {'per-file analysis':<{width}}: {per_file:7.3f}s", file=err)
     if project > 0.0:
         print(f"  {'project analysis':<{width}}: {project:7.3f}s  (PQS004)", file=err)
         seeds = counters.get("seed_builders")

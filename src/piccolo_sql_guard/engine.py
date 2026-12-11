@@ -22,6 +22,7 @@ from piccolo_sql_guard.analysis.visitors import CallSite
 from piccolo_sql_guard.config import Config
 from piccolo_sql_guard.models import Diagnostic
 from piccolo_sql_guard.rules.base import ProjectRule, Rule
+from piccolo_sql_guard.rules.pqs005 import PQS005
 
 
 @dataclass
@@ -656,16 +657,24 @@ def _analyze_file(
         result.files_skipped += 1
         return
 
-    if (
-        not analysis.piccolo_scope.has_piccolo_imports()
-        and not analysis.imported_table_receivers
-    ):
+    has_piccolo = (
+        analysis.piccolo_scope.has_piccolo_imports()
+        or bool(analysis.imported_table_receivers)
+    )
+    driver_receivers = frozenset(config.sql_driver_receivers)
+    strict_rules = [rule for rule in rules if isinstance(rule, PQS005)]
+    if not has_piccolo and not (driver_receivers and strict_rules):
         result.files_skipped += 1
         return
 
-    call_sites = _get_call_sites(analysis, builder_allowlist)
-    for call_site in call_sites:
-        for rule in rules:
-            diagnostic = rule.check(call_site)
-            if diagnostic is not None:
-                result.diagnostics.append(diagnostic)
+    call_sites = _get_call_sites(analysis, builder_allowlist) if has_piccolo else []
+    for rule in rules:
+        if isinstance(rule, PQS005):
+            result.diagnostics.extend(
+                rule.check_module(tree, call_sites, str(file_path), driver_receivers)
+            )
+        else:
+            for call_site in call_sites:
+                diagnostic = rule.check(call_site)
+                if diagnostic is not None:
+                    result.diagnostics.append(diagnostic)

@@ -2,7 +2,34 @@
 
 A community-maintained static checker for unsafe Piccolo raw SQL construction.
 
-## What it checks
+## Default: static SQL only
+
+`PQS005` is enabled by default. Pass a complete string literal, a uniquely
+bound module-level literal constant, or an inline conditional expression
+whose two branches both meet the rule. Implicit adjacent Python string
+literals are allowed; runtime concatenation, f-strings, formatting, helper
+calls, mutable lookups, and unproven expressions are rejected. Bind dynamic
+data as separate arguments. Where a query has several shapes, select a
+complete template or use the ORM rather than assembling fragments.
+
+It checks recognized `Table.raw()` and `QueryString()` calls. To include
+direct database-driver calls, list the exact receiver expressions used by
+your repository. For example:
+
+```toml
+[tool.piccolo-sql-guard]
+select = ["PQS005"]
+sql_driver_receivers = ["connection", "transaction.connection"]
+```
+
+This checks SQL arguments to methods such as `execute`, `fetch`, and
+`prepare` on those receivers, even in files that do not import Piccolo.
+It deliberately does not guess arbitrary aliases or infer driver types.
+Async SQL boundaries outside those recognized or configured must be
+standardized or covered separately. Constants must be in the same file and not shadowed or reassigned. A local
+constant must be assigned unconditionally before the call.
+
+## Legacy rules (explicit selection)
 
 | Rule | Name | Description |
 |------|------|-------------|
@@ -81,7 +108,7 @@ uv run --extra dev mypy src
 [tool.piccolo-sql-guard]
 include = ["src"]
 exclude = ["migrations", ".venv"]
-select = ["PQS001", "PQS002", "PQS003", "PQS004"]
+select = ["PQS005"]
 ignore = []
 builder_allowlist = ["build_*_sql"]
 piccolo_modules = ["piccolo"]

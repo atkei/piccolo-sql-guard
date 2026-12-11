@@ -29,9 +29,9 @@ def test_safe_placeholder_binding_no_violations() -> None:
     assert codes == []
 
 
-def test_safe_allowlisted_builder_no_violations() -> None:
+def test_strict_default_rejects_legacy_allowed_builder() -> None:
     codes = scan(FIXTURES / "safe" / "allowlisted_builder.py")
-    assert codes == []
+    assert codes == ["PQS005"]
 
 
 # ---------------------------------------------------------------------------

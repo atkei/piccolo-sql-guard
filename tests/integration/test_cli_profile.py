@@ -37,7 +37,14 @@ def test_profile_prints_to_stderr() -> None:
 
 
 def test_profile_project_phase_shown_when_pqs004_active() -> None:
-    result = _run(["--profile", str(FIXTURES / "unsafe" / "unsafe_builder_fn.py")])
+    result = _run(
+        [
+            "--profile",
+            "--select",
+            "PQS004",
+            str(FIXTURES / "unsafe" / "unsafe_builder_fn.py"),
+        ]
+    )
     assert "project analysis" in result.stderr
     assert "reachable seeds" in result.stderr
     assert "reachable functions" in result.stderr

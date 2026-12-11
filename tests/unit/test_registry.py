@@ -3,10 +3,10 @@ import pytest
 from piccolo_sql_guard.rules.registry import get_rules
 
 
-def test_all_rules_returned_by_default() -> None:
+def test_strict_rule_returned_by_default() -> None:
     rules = get_rules()
     codes = {r.metadata.code for r in rules}
-    assert {"PQS001", "PQS002", "PQS003", "PQS004"} == codes
+    assert {"PQS005"} == codes
 
 
 def test_select_filter() -> None:
@@ -19,7 +19,7 @@ def test_ignore_filter() -> None:
     rules = get_rules(ignore=["PQS001"])
     codes = {r.metadata.code for r in rules}
     assert "PQS001" not in codes
-    assert "PQS002" in codes
+    assert "PQS005" in codes
 
 
 def test_unknown_select_code_raises() -> None:
@@ -38,9 +38,9 @@ def test_select_takes_precedence_over_none() -> None:
     assert len(rules_all) == len(rules_default)
 
 
-def test_empty_select_means_all() -> None:
+def test_empty_select_uses_strict_default() -> None:
     rules = get_rules(select=None, ignore=None)
-    assert len(rules) == 4
+    assert len(rules) == 1
 
 
 def test_each_rule_has_metadata() -> None:

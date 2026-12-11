@@ -23,6 +23,7 @@ _LIST_KEYS: tuple[str, ...] = (
     "ignore",
     "builder_allowlist",
     "piccolo_modules",
+    "sql_driver_receivers",
 )
 
 _ALLOWED_FORMATS = {"text", "json"}
@@ -36,6 +37,7 @@ class Config:
     ignore: list[str] = field(default_factory=list)
     builder_allowlist: list[str] = field(default_factory=list)
     piccolo_modules: list[str] = field(default_factory=lambda: ["piccolo"])
+    sql_driver_receivers: list[str] = field(default_factory=list)
     output_format: str = "text"
     pqs004_max_iterations: int = 5
 

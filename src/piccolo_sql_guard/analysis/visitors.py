@@ -67,14 +67,16 @@ class CallSiteCollector(ast.NodeVisitor):
             return
         if node.func.attr != "raw":
             return
-        if not node.args:
+        if not node.args and not node.keywords:
             return
 
         receiver = node.func.value
         if not self._is_table_receiver(receiver):
             return
 
-        template_expr = node.args[0]
+        template_expr = _template_argument(node)
+        if template_expr is None:
+            return
         resolved, classification = self._resolve(template_expr)
 
         self.call_sites.append(
@@ -90,12 +92,14 @@ class CallSiteCollector(ast.NodeVisitor):
         )
 
     def _check_querystring_call(self, node: ast.Call) -> None:
-        if not node.args:
+        if not node.args and not node.keywords:
             return
         if not self._is_querystring_call(node.func):
             return
 
-        template_expr = node.args[0]
+        template_expr = _template_argument(node)
+        if template_expr is None:
+            return
         resolved, classification = self._resolve(template_expr)
 
         self.call_sites.append(
@@ -138,3 +142,13 @@ class CallSiteCollector(ast.NodeVisitor):
             resolved = self._symbol_table[expr.id]
             return resolved, classify_expr(resolved, self.builder_allowlist)
         return expr, classify_expr(expr, self.builder_allowlist)
+
+
+def _template_argument(node: ast.Call) -> ast.expr | None:
+    if node.args:
+        return node.args[0]
+    return next(
+        (kw.value for kw in node.keywords if kw.arg in {"sql", "query", "template"}),
+        # Preserve the site so strict checking can reject unresolved unpacking.
+        node if node.keywords else None,
+    )

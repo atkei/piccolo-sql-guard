@@ -5,8 +5,9 @@ from piccolo_sql_guard.rules.pqs001 import PQS001
 from piccolo_sql_guard.rules.pqs002 import PQS002
 from piccolo_sql_guard.rules.pqs003 import PQS003
 from piccolo_sql_guard.rules.pqs004 import PQS004
+from piccolo_sql_guard.rules.pqs005 import PQS005
 
-_ALL_RULES: list[type[Rule]] = [PQS001, PQS002, PQS003, PQS004]
+_ALL_RULES: list[type[Rule]] = [PQS001, PQS002, PQS003, PQS004, PQS005]
 
 
 def get_rule_codes() -> frozenset[str]:
@@ -23,8 +24,8 @@ def get_rules(
     _validate_codes("select", select, known_codes)
     _validate_codes("ignore", ignore, known_codes)
 
-    if select:
-        rules = [r for r in rules if r.metadata.code in select]
+    enabled = select or ["PQS005"]
+    rules = [r for r in rules if r.metadata.code in enabled]
 
     if ignore:
         rules = [r for r in rules if r.metadata.code not in ignore]
