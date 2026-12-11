@@ -20,13 +20,9 @@ def check_static_sql(
     bindings = _binding_counts(ast.walk(tree))
     constants = _static_constants(tree.body, bindings, set())
     # Preserve the stricter module-wide proof for globals. Local assignments can
-    # instead ignore the bodies of unrelated top-level functions.
+    # instead ignore the bodies of unrelated functions and methods.
     module_nodes = set(ast.walk(tree))
-    functions = [
-        node
-        for node in tree.body
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-    ]
+    functions = list(_independent_functions(tree.body))
     for function in functions:
         module_nodes.discard(function.args)
         module_nodes.difference_update(
@@ -63,7 +59,7 @@ def check_static_sql(
             and func.attr in _DRIVER_METHODS
             and ast.unparse(func.value) in driver_receivers
         ):
-            if func.attr == "cursor" and not node.args and not node.keywords:
+            if func.attr == "cursor" and _is_cursor_construction(node):
                 continue
             candidates[node] = _sql_argument(node)
 
@@ -87,6 +83,26 @@ def check_static_sql(
         )
         for node in [expr if expr is not None else call]
     ]
+
+
+def _independent_functions(
+    statements: Iterable[ast.stmt],
+) -> Iterable[ast.FunctionDef | ast.AsyncFunctionDef]:
+    """Yield module functions and methods, without entering function bodies."""
+    for statement in statements:
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            yield statement
+        elif isinstance(statement, ast.ClassDef):
+            yield from _independent_functions(statement.body)
+
+
+def _is_cursor_construction(call: ast.Call) -> bool:
+    # No SQL is passed by cursor() or sqlite3-style cursor(factory=...).
+    # Continue checking positional queries and unknown/unpacked options.
+    return not call.args and (
+        not call.keywords
+        or (len(call.keywords) == 1 and call.keywords[0].arg == "factory")
+    )
 
 
 def _sql_argument(call: ast.Call) -> ast.expr | None:
