@@ -17,8 +17,37 @@ def check_static_sql(
     path: str,
     driver_receivers: frozenset[str],
 ) -> list[Diagnostic]:
-    bindings = _binding_counts(tree)
+    bindings = _binding_counts(ast.walk(tree))
     constants = _static_constants(tree.body, bindings, set())
+    # Preserve the stricter module-wide proof for globals. Local assignments can
+    # instead ignore the bodies of unrelated top-level functions.
+    module_nodes = set(ast.walk(tree))
+    functions = [
+        node
+        for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    ]
+    for function in functions:
+        module_nodes.discard(function.args)
+        module_nodes.difference_update(
+            arg
+            for arg in ast.iter_child_nodes(function.args)
+            if isinstance(arg, ast.arg)
+        )
+        for statement in function.body:
+            module_nodes.difference_update(ast.walk(statement))
+    module_bindings = _binding_counts(module_nodes)
+    local_bindings: dict[ast.AST, Counter[str]] = {}
+    for function in functions if bindings else []:
+        counts = _binding_counts(ast.walk(function))
+        # Do not prove a local that shadows a name bound outside the function.
+        local_bindings[function] = Counter(
+            {
+                name: count
+                for name, count in counts.items()
+                if name not in module_bindings
+            }
+        )
     parents = {
         child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)
     }
@@ -34,6 +63,8 @@ def check_static_sql(
             and func.attr in _DRIVER_METHODS
             and ast.unparse(func.value) in driver_receivers
         ):
+            if func.attr == "cursor" and not node.args and not node.keywords:
+                continue
             candidates[node] = _sql_argument(node)
 
     return [
@@ -51,7 +82,9 @@ def check_static_sql(
             ),
         )
         for call, expr in candidates.items()
-        if not _is_static(expr, _constants_at(call, parents, bindings, constants))
+        if not _is_static(
+            expr, _constants_at(call, parents, bindings, constants, local_bindings)
+        )
         for node in [expr if expr is not None else call]
     ]
 
@@ -76,10 +109,10 @@ def _is_static(expr: ast.expr | None, names: set[str]) -> bool:
     return False
 
 
-def _binding_counts(tree: ast.Module) -> Counter[str]:
+def _binding_counts(nodes: Iterable[ast.AST]) -> Counter[str]:
     """Count bindings conservatively across scopes, including shadowing."""
     bindings: Counter[str] = Counter()
-    for node in ast.walk(tree):
+    for node in nodes:
         if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
             bindings[node.id] += 1
         elif isinstance(node, ast.arg):
@@ -110,6 +143,7 @@ def _constants_at(
     parents: dict[ast.AST, ast.AST],
     bindings: Counter[str],
     module_names: set[str],
+    local_bindings: dict[ast.AST, Counter[str]],
 ) -> set[str]:
     child: ast.AST = call
     while (parent := parents.get(child)) is not None:
@@ -117,7 +151,9 @@ def _constants_at(
             if child not in parent.body:
                 break
             before = parent.body[: parent.body.index(child)]
-            return _static_constants(before, bindings, module_names)
+            return _static_constants(
+                before, local_bindings.get(parent, bindings), module_names
+            )
         if isinstance(parent, (ast.Lambda, ast.ClassDef)):
             break
         child = parent

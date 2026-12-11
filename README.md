@@ -26,7 +26,8 @@ It deliberately does not guess arbitrary aliases or infer driver types.
 Async SQL boundaries outside those recognized or configured must be
 standardized or covered separately. Constants must be in the same file and
 not shadowed or reassigned. A local constant must be assigned unconditionally
-before the call.
+in the same function before the call; captured outer-function locals are not
+supported.
 
 ## Quick start
 

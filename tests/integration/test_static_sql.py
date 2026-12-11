@@ -41,6 +41,36 @@ RECENT = "SELECT id FROM book ORDER BY id DESC"
         ("def f():\n    Book.raw(ALL)\n    ALL = builder()", 1),
         ('COMBINED = "SELECT id " + "FROM book"\nBook.raw(COMBINED)', 1),
         ('connection.execute("SELECT 1")', 0),
+        ("connection.execute()", 1),
+        ("connection.cursor()", 0),
+        ("transaction.connection.cursor()", 0),
+        ('connection.cursor("SELECT 1")', 0),
+        ('connection.cursor(query="SELECT 1")', 0),
+        ("connection.cursor(builder())", 1),
+        ("connection.cursor(query=builder())", 1),
+        ("connection.cursor(*args)", 1),
+        ("connection.cursor(**kwargs)", 1),
+        (
+            'def f():\n    stmt = "SELECT 1"\n    Book.raw(stmt)\n'
+            'async def g():\n    stmt = "SELECT 2"\n    Book.raw(stmt)',
+            0,
+        ),
+        (
+            'def f():\n    stmt = "SELECT 1"\n    Book.raw(stmt)\n'
+            "def g(stmt):\n    Book.raw(stmt)",
+            1,
+        ),
+        (
+            'def f():\n    stmt = "SELECT 1"\n    stmt = builder()\n    Book.raw(stmt)',
+            1,
+        ),
+        ('def f():\n    ALL = "SELECT 1"\n    Book.raw(ALL)', 1),
+        ('def f():\n    global stmt\n    stmt = "SELECT 1"\n    Book.raw(stmt)', 1),
+        (
+            'def outer():\n    stmt = "SELECT 1"\n'
+            "    def inner():\n        Book.raw(stmt)\n    inner()",
+            1,
+        ),
         ("transaction.connection.execute(builder())", 1),
         ("connection.fetch(query=builder())", 1),
         ("unrelated.execute(builder())", 0),
