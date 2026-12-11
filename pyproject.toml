@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "piccolo-sql-guard"
-version = "0.1.0"
+version = "0.2.0"
 description = "Static checker for unsafe Piccolo raw SQL construction"
 readme = "README.md"
 license = {text = "MIT"}

@@ -69,10 +69,6 @@ piccolo_modules = ["piccolo"]
 output_format = "text"
 ```
 
-The check is always enabled. Remove old `select`, `ignore`, `builder_allowlist`,
-and `pqs004_max_iterations` settings when upgrading; they are rejected rather
-than silently ignored. Diagnostics no longer carry numeric rule codes.
-
 ## Limitations
 
 `piccolo-sql-guard` is a best-effort static checker.  Dynamic dispatch, complex

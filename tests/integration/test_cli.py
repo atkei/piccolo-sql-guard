@@ -34,9 +34,9 @@ def test_package_version_matches_cli_and_pyproject() -> None:
     pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())
     result = _run(["--version"])
 
-    assert pyproject["project"]["version"] == "0.1.0"
-    assert piccolo_sql_guard.__version__ == "0.1.0"
-    assert result.stdout.strip() == "piccolo-sql-guard 0.1.0"
+    version = pyproject["project"]["version"]
+    assert piccolo_sql_guard.__version__ == version
+    assert result.stdout.strip() == f"piccolo-sql-guard {version}"
 
 
 @pytest.mark.parametrize("option", ["--select", "--ignore"])
