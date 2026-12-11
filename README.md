@@ -48,7 +48,7 @@ piccolo-sql-guard --version
 ## Development
 
 This project uses `uv` for the local development environment and lockfile.
-The package supports Python 3.11 through 3.14.
+The package supports Python 3.11 through 3.15.
 
 ```bash
 uv sync --extra dev
