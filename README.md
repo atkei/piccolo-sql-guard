@@ -1,6 +1,7 @@
 # piccolo-sql-guard
 
-A community-maintained static checker for unsafe Piccolo raw SQL construction.
+A community-maintained static checker for unsafe raw SQL construction in
+[Piccolo](https://github.com/piccolo-orm/piccolo), an async Python ORM and query builder.
 
 ## Static SQL only
 
@@ -26,7 +27,8 @@ It deliberately does not guess arbitrary aliases or infer driver types.
 Async SQL boundaries outside those recognized or configured must be
 standardized or covered separately. Constants must be in the same file and
 not shadowed or reassigned. A local constant must be assigned unconditionally
-before the call.
+in the same function before the call; captured outer-function locals are not
+supported.
 
 ## Quick start
 
