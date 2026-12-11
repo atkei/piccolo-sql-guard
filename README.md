@@ -47,21 +47,9 @@ piccolo-sql-guard --version
 
 ## Development
 
-This project uses `uv` for the local development environment and lockfile.
-The package supports Python 3.11 through 3.15. On Linux x86-64 (including
-WSL), `mise install --locked` installs the same tool versions as CI.
-Using uv directly is also supported for local development.
-
 ```bash
-uv sync --extra dev
-uv run --extra dev pytest
-uv run --extra dev ruff check .
-uv run --extra dev mypy src
+uv run --frozen --extra dev pytest
 ```
-
-For workflow changes on Linux x86-64, regenerate the Actions lockfile with
-`mise exec --locked github:github/gh-actions-lock -- gh-actions-lock` and
-commit it with the workflow diff. CI verifies the lock without rewriting it.
 
 ## Configuration
 
