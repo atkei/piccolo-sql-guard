@@ -1,6 +1,7 @@
 # piccolo-sql-guard
 
-A community-maintained static checker for unsafe Piccolo raw SQL construction.
+A community-maintained static checker for unsafe raw SQL construction in
+[Piccolo](https://github.com/piccolo-orm/piccolo), an async Python ORM and query builder.
 
 ## Static SQL only
 
