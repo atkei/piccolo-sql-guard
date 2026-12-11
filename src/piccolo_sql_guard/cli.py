@@ -17,7 +17,6 @@ from piccolo_sql_guard.exit_codes import (
 from piccolo_sql_guard.filesystem import enumerate_python_files
 from piccolo_sql_guard.reporting.json import render_json
 from piccolo_sql_guard.reporting.text import render_text
-from piccolo_sql_guard.rules.registry import get_rules
 
 
 def main() -> None:
@@ -37,27 +36,13 @@ def main() -> None:
 
     if args.format:
         config.output_format = args.format
-    if args.select:
-        config.select = [c.strip() for c in args.select.split(",")]
-    if args.ignore:
-        config.ignore = [c.strip() for c in args.ignore.split(",")]
-
-    try:
-        rules = get_rules(
-            select=config.select or None,
-            ignore=config.ignore or None,
-        )
-    except ValueError as e:
-        print(f"error: {e}", file=sys.stderr)
-        sys.exit(EXIT_CONFIG_ERROR)
-
     paths = args.paths or config.include or ["."]
 
     t_enum = time.perf_counter()
     files = enumerate_python_files(paths, config.exclude)
     enum_elapsed = time.perf_counter() - t_enum
 
-    result = run_engine(files, rules, config, source_paths=paths)
+    result = run_engine(files, config, source_paths=paths)
 
     diagnostics = sorted(
         result.diagnostics,
@@ -102,6 +87,7 @@ def main() -> None:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
+        allow_abbrev=False,
         prog="piccolo-sql-guard",
         description="Static checker for unsafe Piccolo raw SQL construction",
     )
@@ -113,12 +99,6 @@ def _build_parser() -> argparse.ArgumentParser:
         "--format", choices=["text", "json"], help="Output format (default: text)"
     )
     parser.add_argument("--output", metavar="PATH", help="Write output to file")
-    parser.add_argument(
-        "--select", metavar="CODES", help="Comma-separated rule codes to enable"
-    )
-    parser.add_argument(
-        "--ignore", metavar="CODES", help="Comma-separated rule codes to disable"
-    )
     parser.add_argument(
         "--statistics", action="store_true", help="Print scan statistics"
     )
@@ -137,10 +117,7 @@ def _print_profile(
     file_count: int,
 ) -> None:
     timing = result.timing
-    counters = result.counters
     per_file = timing.get("per_file", 0.0)
-    project = timing.get("project", 0.0)
-    total = timing.get("total", 0.0)
     width = 22
     err = sys.stderr
     sep = f"  {'':-<{width + 12}}"
@@ -150,22 +127,5 @@ def _print_profile(
         f"  {'file enumeration':<{width}}: {enum_elapsed:7.3f}s  ({file_count} files)",
         file=err,
     )
-    print(f"  {'per-file analysis':<{width}}: {per_file:7.3f}s  (PQS001-003)", file=err)
-    if project > 0.0:
-        print(f"  {'project analysis':<{width}}: {project:7.3f}s  (PQS004)", file=err)
-        seeds = counters.get("seed_builders")
-        if seeds is not None:
-            print(f"  {'reachable seeds':<{width}}: {seeds}", file=err)
-        reachable = counters.get("reachable_functions")
-        functions_registered = counters.get("functions_registered")
-        if reachable is not None and functions_registered is not None:
-            print(
-                f"  {'reachable functions':<{width}}: "
-                f"{reachable} / {functions_registered}",
-                file=err,
-            )
-        summaries = counters.get("summaries_computed")
-        if summaries is not None:
-            print(f"  {'summaries computed':<{width}}: {summaries}", file=err)
+    print(f"  {'per-file analysis':<{width}}: {per_file:7.3f}s", file=err)
     print(sep, file=err)
-    print(f"  {'total (engine)':<{width}}: {total:7.3f}s", file=err)

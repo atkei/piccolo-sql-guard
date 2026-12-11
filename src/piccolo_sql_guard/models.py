@@ -4,16 +4,6 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 
-class SqlClassification(StrEnum):
-    SAFE_LITERAL = "SAFE_LITERAL"
-    SAFE_BUILDER_CALL = "SAFE_BUILDER_CALL"
-    UNSAFE_FSTRING = "UNSAFE_FSTRING"
-    UNSAFE_CONCAT = "UNSAFE_CONCAT"
-    UNSAFE_PERCENT_FORMAT = "UNSAFE_PERCENT_FORMAT"
-    UNSAFE_DOT_FORMAT = "UNSAFE_DOT_FORMAT"
-    UNKNOWN_DYNAMIC = "UNKNOWN_DYNAMIC"
-
-
 class Severity(StrEnum):
     ERROR = "error"
 
@@ -30,10 +20,8 @@ class Location:
 @dataclass(frozen=True)
 class Diagnostic:
     location: Location
-    rule_code: str
     message: str
     severity: Severity = Severity.ERROR
-    symbol: str | None = None
 
     @property
     def path(self) -> str:

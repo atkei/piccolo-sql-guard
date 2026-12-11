@@ -19,10 +19,8 @@ DEFAULT_EXCLUDES: tuple[str, ...] = (
 _LIST_KEYS: tuple[str, ...] = (
     "include",
     "exclude",
-    "select",
-    "ignore",
-    "builder_allowlist",
     "piccolo_modules",
+    "sql_driver_receivers",
 )
 
 _ALLOWED_FORMATS = {"text", "json"}
@@ -32,16 +30,12 @@ _ALLOWED_FORMATS = {"text", "json"}
 class Config:
     include: list[str] = field(default_factory=list)
     exclude: list[str] = field(default_factory=lambda: list(DEFAULT_EXCLUDES))
-    select: list[str] = field(default_factory=list)
-    ignore: list[str] = field(default_factory=list)
-    builder_allowlist: list[str] = field(default_factory=list)
     piccolo_modules: list[str] = field(default_factory=lambda: ["piccolo"])
+    sql_driver_receivers: list[str] = field(default_factory=list)
     output_format: str = "text"
-    pqs004_max_iterations: int = 5
 
 
 def load_config(config_path: Path | None = None) -> Config:
-    explicit = config_path is not None
     if config_path is None:
         config_path = _find_config()
 
@@ -52,9 +46,7 @@ def load_config(config_path: Path | None = None) -> Config:
         with open(config_path, "rb") as f:
             data = tomllib.load(f)
     except OSError as e:
-        if explicit:
-            raise ValueError(f"cannot read config {config_path}: {e}") from e
-        return Config()
+        raise ValueError(f"cannot read config {config_path}: {e}") from e
     except tomllib.TOMLDecodeError as e:
         raise ValueError(f"invalid TOML in {config_path}: {e}") from e
 
@@ -72,7 +64,11 @@ def _select_section(
         tool = data.get("tool")
         if isinstance(tool, dict):
             section = tool.get("piccolo-sql-guard")
-            if isinstance(section, dict):
+            if "piccolo-sql-guard" in tool:
+                if not isinstance(section, dict):
+                    raise ValueError(
+                        f"invalid config in {config_path}: expected a table"
+                    )
                 return section
         return None
 
@@ -85,6 +81,12 @@ def _select_section(
 
 
 def _build_config(section: dict[str, object], config_path: Path) -> Config:
+    unknown = sorted(section.keys() - {*_LIST_KEYS, "output_format"})
+    if unknown:
+        raise ValueError(
+            f"invalid config in {config_path}: unsupported setting(s): "
+            + ", ".join(unknown)
+        )
     config = Config()
     for key in _LIST_KEYS:
         if key not in section:
@@ -106,17 +108,6 @@ def _build_config(section: dict[str, object], config_path: Path) -> Config:
                 f"{sorted(_ALLOWED_FORMATS)}"
             )
         config.output_format = value
-
-    if "pqs004_max_iterations" in section:
-        value = section["pqs004_max_iterations"]
-        # ``bool`` is a subclass of ``int``; reject it explicitly so that
-        # ``pqs004_max_iterations = true`` does not silently become ``1``.
-        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-            raise ValueError(
-                f"invalid config in {config_path}: "
-                "'pqs004_max_iterations' must be a positive integer"
-            )
-        config.pqs004_max_iterations = value
 
     return config
 

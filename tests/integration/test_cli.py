@@ -6,6 +6,8 @@ import sys
 import tomllib
 from pathlib import Path
 
+import pytest
+
 import piccolo_sql_guard
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
@@ -13,7 +15,7 @@ REPO_ROOT = Path(__file__).parent.parent.parent
 SRC_ROOT = REPO_ROOT / "src"
 
 
-def _run(args: list[str]) -> subprocess.CompletedProcess[str]:
+def _run(args: list[str], *, cwd: Path = REPO_ROOT) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     existing = env.get("PYTHONPATH")
     env["PYTHONPATH"] = (
@@ -24,27 +26,29 @@ def _run(args: list[str]) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         env=env,
+        cwd=cwd,
     )
-
-
-def test_unknown_select_code_is_config_error() -> None:
-    result = _run(["--select", "PQS999", str(FIXTURES / "safe" / "literal_raw.py")])
-
-    assert result.returncode == 2
-    assert "unknown rule code" in result.stderr
-
-
-def test_unknown_ignore_code_is_config_error() -> None:
-    result = _run(["--ignore", "PQS999", str(FIXTURES / "safe" / "literal_raw.py")])
-
-    assert result.returncode == 2
-    assert "unknown rule code" in result.stderr
 
 
 def test_package_version_matches_cli_and_pyproject() -> None:
     pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())
     result = _run(["--version"])
 
-    assert pyproject["project"]["version"] == "0.1.0"
-    assert piccolo_sql_guard.__version__ == "0.1.0"
-    assert result.stdout.strip() == "piccolo-sql-guard 0.1.0"
+    version = pyproject["project"]["version"]
+    assert piccolo_sql_guard.__version__ == version
+    assert result.stdout.strip() == f"piccolo-sql-guard {version}"
+
+
+@pytest.mark.parametrize("option", ["--select", "--ignore"])
+def test_removed_option_is_config_error(option: str) -> None:
+    result = _run([option, "PQS005", str(FIXTURES / "safe" / "literal_raw.py")])
+    assert result.returncode == 2
+    assert option in result.stderr
+
+
+def test_legacy_config_fails_through_cli(tmp_path: Path) -> None:
+    config = tmp_path / "pyproject.toml"
+    config.write_text('[tool.piccolo-sql-guard]\nselect = ["PQS001"]\n')
+    result = _run([str(FIXTURES / "safe" / "literal_raw.py")], cwd=tmp_path)
+    assert result.returncode == 2
+    assert "unsupported setting(s): select" in result.stderr
