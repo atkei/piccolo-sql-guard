@@ -4,7 +4,6 @@ import pytest
 
 from piccolo_sql_guard.config import Config
 from piccolo_sql_guard.engine import run_engine
-from piccolo_sql_guard.rules.registry import get_rules
 
 PREFIX = """
 from piccolo.table import Table
@@ -24,6 +23,9 @@ RECENT = "SELECT id FROM book ORDER BY id DESC"
         ('Book.raw("SELECT id FROM book WHERE id = {}", 7)', 0),
         ('Book.raw(sql="SELECT id FROM book")', 0),
         ("Book.raw(ALL)", 0),
+        ('Book.raw("SELECT id FROM book WHERE title = {}", f"%{term}%")', 0),
+        ('def f():\n    stmt = "SELECT 1"\n    Book.raw(stmt)', 0),
+        ('def f():\n    if enabled:\n        stmt = "SELECT 1"\n    Book.raw(stmt)', 1),
         ("Book.raw(RECENT if enabled else ALL)", 0),
         ("QueryString(ALL)", 0),
         ('Book.raw("SELECT id " "FROM book")', 0),
@@ -51,17 +53,14 @@ def test_strict_templates_and_driver_receivers(
     path.write_text(PREFIX + snippet + "\n", encoding="utf-8")
     result = run_engine(
         [path],
-        get_rules(),
         Config(sql_driver_receivers=["connection", "transaction.connection"]),
     )
     assert not (result.internal_errors or result.parse_errors)
-    assert [d.rule_code for d in result.diagnostics] == ["PQS005"] * expected
+    assert len(result.diagnostics) == expected
 
 
 def test_driver_check_works_without_piccolo_import(tmp_path: Path) -> None:
     path = tmp_path / "driver.py"
     path.write_text('await connection.fetch(f"SELECT {column}")', encoding="utf-8")
-    result = run_engine(
-        [path], get_rules(), Config(sql_driver_receivers=["connection"])
-    )
-    assert [d.rule_code for d in result.diagnostics] == ["PQS005"]
+    result = run_engine([path], Config(sql_driver_receivers=["connection"]))
+    assert len(result.diagnostics) == 1

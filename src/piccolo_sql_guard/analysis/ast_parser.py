@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterator
 from pathlib import Path
 
 
@@ -35,19 +34,3 @@ def is_type_checking_guard(node: ast.stmt) -> bool:
     if isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING":
         return True
     return False
-
-
-def walk_no_nested_scopes(node: ast.AST) -> Iterator[ast.AST]:
-    """Walk ``node`` like ``ast.walk`` but do not descend into nested function
-    or class definitions.
-
-    Yields ``node`` itself first. Nested ``FunctionDef`` / ``AsyncFunctionDef``
-    / ``ClassDef`` bodies belong to their own analytical scope and must not
-    contribute to the enclosing function's return provenance, callees, or
-    symbol table.
-    """
-    yield node
-    for child in ast.iter_child_nodes(node):
-        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            continue
-        yield from walk_no_nested_scopes(child)

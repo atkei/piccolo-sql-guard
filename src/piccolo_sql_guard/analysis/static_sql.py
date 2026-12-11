@@ -4,78 +4,56 @@ import ast
 from collections import Counter
 from collections.abc import Iterable
 
-from piccolo_sql_guard.analysis.visitors import CallSite
-from piccolo_sql_guard.models import Diagnostic, Location, Severity
-from piccolo_sql_guard.rules.base import Rule, RuleMetadata
+from piccolo_sql_guard.models import Diagnostic, Location
 
 _DRIVER_METHODS = frozenset(
     {"execute", "executemany", "fetch", "fetchrow", "fetchval", "prepare", "cursor"}
 )
 
 
-class PQS005(Rule):
-    _metadata = RuleMetadata(
-        code="PQS005",
-        name="non-static-sql-template",
-        description="Require complete literal SQL at every recognized raw SQL boundary",
-    )
+def check_static_sql(
+    tree: ast.Module,
+    calls: Iterable[ast.Call],
+    path: str,
+    driver_receivers: frozenset[str],
+) -> list[Diagnostic]:
+    bindings = _binding_counts(tree)
+    constants = _static_constants(tree.body, bindings, set())
+    parents = {
+        child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)
+    }
+    candidates: dict[ast.Call, ast.expr | None] = {
+        call: _sql_argument(call) for call in calls
+    }
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if (
+            isinstance(func, ast.Attribute)
+            and func.attr in _DRIVER_METHODS
+            and ast.unparse(func.value) in driver_receivers
+        ):
+            candidates[node] = _sql_argument(node)
 
-    @property
-    def metadata(self) -> RuleMetadata:
-        return self._metadata
-
-    def check(self, call_site: CallSite) -> Diagnostic | None:
-        # This rule uses the source AST, not the legacy permissive provenance.
-        return None
-
-    def check_module(
-        self,
-        tree: ast.Module,
-        call_sites: Iterable[CallSite],
-        path: str,
-        driver_receivers: frozenset[str],
-    ) -> list[Diagnostic]:
-        bindings = _binding_counts(tree)
-        constants = _static_constants(tree.body, bindings, set())
-        parents = {
-            child: node
-            for node in ast.walk(tree)
-            for child in ast.iter_child_nodes(node)
-        }
-        candidates: dict[ast.Call, ast.expr | None] = {
-            site.call_node: _sql_argument(site.call_node) for site in call_sites
-        }
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            func = node.func
-            if (
-                isinstance(func, ast.Attribute)
-                and func.attr in _DRIVER_METHODS
-                and ast.unparse(func.value) in driver_receivers
-            ):
-                candidates[node] = _sql_argument(node)
-
-        return [
-            Diagnostic(
-                location=Location(
-                    path=path,
-                    line=node.lineno,
-                    column=node.col_offset,
-                    end_line=node.end_lineno or node.lineno,
-                    end_column=node.end_col_offset or node.col_offset,
-                ),
-                rule_code=self.metadata.code,
-                message=(
-                    "SQL must be a complete string literal, an unambiguous literal "
-                    "constant, or a choice between them; bind data separately"
-                ),
-                severity=Severity.ERROR,
-            )
-            for call, expr in candidates.items()
-            if not _is_static(expr, _constants_at(call, parents, bindings, constants))
-            for node in [expr if expr is not None else call]
-        ]
+    return [
+        Diagnostic(
+            location=Location(
+                path=path,
+                line=node.lineno,
+                column=node.col_offset,
+                end_line=node.end_lineno or node.lineno,
+                end_column=node.end_col_offset or node.col_offset,
+            ),
+            message=(
+                "SQL must be a complete string literal, an unambiguous literal "
+                "constant, or a choice between them; bind data separately"
+            ),
+        )
+        for call, expr in candidates.items()
+        if not _is_static(expr, _constants_at(call, parents, bindings, constants))
+        for node in [expr if expr is not None else call]
+    ]
 
 
 def _sql_argument(call: ast.Call) -> ast.expr | None:

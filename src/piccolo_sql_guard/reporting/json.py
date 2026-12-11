@@ -14,11 +14,8 @@ def render_json(diagnostics: list[Diagnostic]) -> str:
             "column": d.column,
             "end_line": d.end_line,
             "end_column": d.end_column,
-            "rule_code": d.rule_code,
             "message": d.message,
             "severity": d.severity.value,
         }
-        if d.symbol is not None:
-            item["symbol"] = d.symbol
         items.append(item)
     return json.dumps(items, indent=2)
