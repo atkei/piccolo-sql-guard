@@ -1,0 +1,12 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "enabledManagers": ["github-actions", "mise", "pep621"],
+  "schedule": ["before 5am on monday"],
+  "automerge": false,
+  "constraints": { "ghActionsLock": "v0.5.1" },
+  "packageRules": [
+    { "matchManagers": ["github-actions"], "groupName": "GitHub Actions" },
+    { "matchManagers": ["mise"], "groupName": "Toolchain" },
+    { "matchManagers": ["pep621"], "groupName": "Python dependencies" }
+  ]
+}

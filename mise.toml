@@ -1,0 +1,4 @@
+[tools]
+python = ["3.11", "3.12", "3.13", "3.14", "3.15"]
+uv = "0.13.4"
+"github:github/gh-actions-lock" = { version = "0.5.1", asset_pattern = "linux-amd64", bin = "gh-actions-lock", os = ["linux"] }
