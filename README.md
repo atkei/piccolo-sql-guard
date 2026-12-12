@@ -49,14 +49,8 @@ piccolo-sql-guard --version
 
 ## Development
 
-This project uses `uv` for the local development environment and lockfile.
-The package supports Python 3.11 through 3.15.
-
 ```bash
-uv sync --extra dev
-uv run --extra dev pytest
-uv run --extra dev ruff check .
-uv run --extra dev mypy src
+uv run --frozen --extra dev pytest
 ```
 
 ## Configuration

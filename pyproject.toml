@@ -44,6 +44,9 @@ dev = [
     "ruff>=0.1",
 ]
 
+[dependency-groups]
+build = ["hatchling"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/piccolo_sql_guard"]
 

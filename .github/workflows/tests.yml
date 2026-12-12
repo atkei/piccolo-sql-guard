@@ -5,43 +5,89 @@ on:
     branches:
       - main
   pull_request:
+  schedule:
+    - cron: "19 4 * * 1"
 
 permissions:
   contents: read
 
+env:
+  MISE_LOCKED: "1"
+  UV_PYTHON_DOWNLOADS: never
+
 jobs:
+  actions-lock:
+    name: Actions lockfile
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: "2026.12.6"
+          sha256: 78c52668fc94bc7e4b82a902f9a192f80296edd7a04990c4ff4da47d174ccdef
+          install_args: "github:github/gh-actions-lock"
+          cache: false
+      - name: Verify workflow dependency lockfile
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mise exec github:github/gh-actions-lock -- gh-actions-lock --verify
+
   tests:
+    if: github.event_name != 'schedule'
     name: Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
-
     strategy:
       fail-fast: false
       matrix:
-        python-version:
-          - "3.11"
-          - "3.12"
-          - "3.13"
-          - "3.14"
-          - "3.15"
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          enable-cache: true
-          python-version: ${{ matrix.python-version }}
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: "2026.12.6"
+          sha256: 78c52668fc94bc7e4b82a902f9a192f80296edd7a04990c4ff4da47d174ccdef
+          install_args: "uv python@${{ matrix.python-version }}"
+          cache: false
+      - name: Test with locked dependencies
+        env:
+          PYTHON_VERSION: ${{ matrix.python-version }}
+          PYTHONPATH: ${{ github.workspace }}/src
+        run: |
+          mise exec "python@$PYTHON_VERSION" uv -- bash -euc '
+            export UV_PYTHON="$(command -v python)"
+            uv lock --check
+            uv sync --frozen --no-install-project --extra dev
+            uv run --no-sync pytest -q
+            uv run --no-sync ruff check .
+            uv run --no-sync mypy src
+          '
 
-      - name: Check lockfile
-        run: uv lock --check
+      - name: Build distribution without publishing
+        if: matrix.python-version == '3.14'
+        run: |
+          mise exec python@3.14 uv -- bash -euc '
+            export UV_PYTHON="$(command -v python)"
+            bash scripts/build-dist.sh
+          '
 
-      - name: Run tests
-        run: uv run --frozen --extra dev pytest -q
-
-      - name: Run ruff
-        run: uv run --frozen --extra dev ruff check .
-
-      - name: Run mypy
-        run: uv run --frozen --extra dev mypy src
+  audit:
+    name: Python dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: "2026.12.6"
+          sha256: 78c52668fc94bc7e4b82a902f9a192f80296edd7a04990c4ff4da47d174ccdef
+          install_args: "uv python@3.11"
+          cache: false
+      - name: Audit locked development and build dependencies
+        run: mise exec python@3.11 uv -- uv audit --locked --preview-features audit-command
