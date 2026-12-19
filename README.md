@@ -12,50 +12,26 @@ calls, mutable lookups, and unproven expressions are rejected. Bind dynamic
 data as separate arguments. Where a query has several shapes, select a
 complete template or use the ORM rather than assembling fragments.
 
-The checker recognizes `Table.raw()`, `QueryString()` and, since 0.2.1,
-Piccolo engine `run_ddl()` calls. It checks the first argument or `ddl=`.
-The `in_pool` option controls execution. Migration callback registration
-with `add_raw` or `add_raw_backwards` is left alone. Include the migration
-files in the scan to check the SQL inside callbacks.
+The checker recognizes `Table.raw()`, `QueryString()`, and Piccolo engine
+`run_ddl()` calls. Include your migration files in the scan to check DDL
+inside migration callbacks.
 
 ```python
-from piccolo.engine import engine_finder
-
 async def migrate():
+    from piccolo.engine import engine_finder
+
     engine = engine_finder()
-    if engine is None:
-        raise RuntimeError("Missing database engine")
-    await engine.run_ddl(ddl="CREATE TABLE example (id INT)", in_pool=False)
+    if engine is not None:
+        await engine.run_ddl("CREATE TABLE example (id INT)")
 ```
 
-Default detection follows direct imports (including import aliases) from
-`piccolo.engine` or the defining submodule. It recognizes `engine_finder()`,
-`PostgresEngine()`, `SQLiteEngine()` and `CockroachEngine()` directly or
-through a single, unconditional assignment. Parameters annotated directly
-with an imported engine class, including `Engine`, also qualify.
-
-Engine lookup follows lexical scope. A callback can refer to a module
-engine defined later in the file. Defaults, decorators and class bodies
-use the bindings available at definition time. The checker does not
-simulate when callbacks are invoked.
-
-For other receivers, including application-defined aliases such as
-`ctx.db`, list the exact expressions used in your code:
+For database connections or custom engine receivers, configure the exact
+expressions to check:
 
 ```toml
 [tool.piccolo-sql-guard]
-sql_driver_receivers = ["connection", "transaction.connection", "ctx.db"]
+sql_driver_receivers = ["connection", "ctx.db"]
 ```
-
-This checks SQL arguments to methods such as `execute`, `fetch`, and
-`prepare`, as well as `run_ddl`, on those receivers, even in files that do
-not import Piccolo. A name like `engine` alone does not activate detection.
-The checker does not follow reassignment, alias chains or wrapper factories.
-Async SQL boundaries outside those recognized or configured must be
-standardized or covered separately. Constants must be in the same file and
-not shadowed or reassigned. A local constant must be assigned unconditionally
-in the same function before the call; captured outer-function locals are not
-supported.
 
 ## Quick start
 
