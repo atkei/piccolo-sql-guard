@@ -12,18 +12,40 @@ calls, mutable lookups, and unproven expressions are rejected. Bind dynamic
 data as separate arguments. Where a query has several shapes, select a
 complete template or use the ORM rather than assembling fragments.
 
-It checks recognized `Table.raw()` and `QueryString()` calls. To include
-direct database-driver calls, list the exact receiver expressions used by
-your repository. For example:
+The checker recognizes `Table.raw()`, `QueryString()` and, since 0.2.1,
+Piccolo engine `run_ddl()` calls. It checks the first argument or `ddl=`.
+The `in_pool` option controls execution. Migration callback registration
+with `add_raw` or `add_raw_backwards` is left alone. Include the migration
+files in the scan to check the SQL inside callbacks.
+
+```python
+from piccolo.engine import engine_finder
+
+async def migrate():
+    engine = engine_finder()
+    if engine is None:
+        raise RuntimeError("Missing database engine")
+    await engine.run_ddl(ddl="CREATE TABLE example (id INT)", in_pool=False)
+```
+
+Default detection follows direct imports (including import aliases) from
+`piccolo.engine` or the defining submodule. It recognizes `engine_finder()`,
+`PostgresEngine()`, `SQLiteEngine()` and `CockroachEngine()` directly or
+through a single, unconditional assignment. Parameters annotated directly
+with an imported engine class, including `Engine`, also qualify.
+
+For other receivers, including application-defined aliases such as
+`ctx.db`, list the exact expressions used in your code:
 
 ```toml
 [tool.piccolo-sql-guard]
-sql_driver_receivers = ["connection", "transaction.connection"]
+sql_driver_receivers = ["connection", "transaction.connection", "ctx.db"]
 ```
 
 This checks SQL arguments to methods such as `execute`, `fetch`, and
-`prepare` on those receivers, even in files that do not import Piccolo.
-It deliberately does not guess arbitrary aliases or infer driver types.
+`prepare`, as well as `run_ddl`, on those receivers, even in files that do
+not import Piccolo. A name like `engine` alone does not activate detection.
+The checker does not follow reassignment, alias chains or wrapper factories.
 Async SQL boundaries outside those recognized or configured must be
 standardized or covered separately. Constants must be in the same file and
 not shadowed or reassigned. A local constant must be assigned unconditionally
@@ -60,7 +82,7 @@ uv run --frozen --extra dev pytest
 ```toml
 [tool.piccolo-sql-guard]
 include = ["src"]
-exclude = ["migrations", ".venv"]
+exclude = ["build", ".venv"]
 piccolo_modules = ["piccolo"]
 output_format = "text"
 ```
