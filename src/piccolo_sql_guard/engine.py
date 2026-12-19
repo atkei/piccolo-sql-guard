@@ -348,6 +348,10 @@ def _analyze_file(
     calls = collect_call_sites(tree, scope) if has_piccolo else []
     result.diagnostics.extend(
         check_static_sql(
-            tree, calls, str(file_path), frozenset(config.sql_driver_receivers)
+            tree,
+            calls,
+            str(file_path),
+            frozenset(config.sql_driver_receivers),
+            check_piccolo_engines=scope.has_piccolo_imports(),
         )
     )

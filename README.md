@@ -12,23 +12,26 @@ calls, mutable lookups, and unproven expressions are rejected. Bind dynamic
 data as separate arguments. Where a query has several shapes, select a
 complete template or use the ORM rather than assembling fragments.
 
-It checks recognized `Table.raw()` and `QueryString()` calls. To include
-direct database-driver calls, list the exact receiver expressions used by
-your repository. For example:
+The checker recognizes `Table.raw()`, `QueryString()`, and Piccolo engine
+`run_ddl()` calls. Include your migration files in the scan to check DDL
+inside migration callbacks.
+
+```python
+async def migrate():
+    from piccolo.engine import engine_finder
+
+    engine = engine_finder()
+    if engine is not None:
+        await engine.run_ddl("CREATE TABLE example (id INT)")
+```
+
+For database connections or custom engine receivers, configure the exact
+expressions to check:
 
 ```toml
 [tool.piccolo-sql-guard]
-sql_driver_receivers = ["connection", "transaction.connection"]
+sql_driver_receivers = ["connection", "ctx.db"]
 ```
-
-This checks SQL arguments to methods such as `execute`, `fetch`, and
-`prepare` on those receivers, even in files that do not import Piccolo.
-It deliberately does not guess arbitrary aliases or infer driver types.
-Async SQL boundaries outside those recognized or configured must be
-standardized or covered separately. Constants must be in the same file and
-not shadowed or reassigned. A local constant must be assigned unconditionally
-in the same function before the call; captured outer-function locals are not
-supported.
 
 ## Quick start
 
@@ -60,7 +63,7 @@ uv run --frozen --extra dev pytest
 ```toml
 [tool.piccolo-sql-guard]
 include = ["src"]
-exclude = ["migrations", ".venv"]
+exclude = ["build", ".venv"]
 piccolo_modules = ["piccolo"]
 output_format = "text"
 ```

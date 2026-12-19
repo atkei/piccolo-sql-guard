@@ -4,10 +4,20 @@ import ast
 from collections import Counter
 from collections.abc import Iterable
 
+from piccolo_sql_guard.analysis.engine_receivers import EngineReceivers
 from piccolo_sql_guard.models import Diagnostic, Location
 
 _DRIVER_METHODS = frozenset(
-    {"execute", "executemany", "fetch", "fetchrow", "fetchval", "prepare", "cursor"}
+    {
+        "execute",
+        "executemany",
+        "fetch",
+        "fetchrow",
+        "fetchval",
+        "prepare",
+        "cursor",
+        "run_ddl",
+    }
 )
 
 
@@ -16,6 +26,8 @@ def check_static_sql(
     calls: Iterable[ast.Call],
     path: str,
     driver_receivers: frozenset[str],
+    *,
+    check_piccolo_engines: bool = True,
 ) -> list[Diagnostic]:
     bindings = _binding_counts(ast.walk(tree))
     constants = _static_constants(tree.body, bindings, set())
@@ -50,18 +62,22 @@ def check_static_sql(
     candidates: dict[ast.Call, ast.expr | None] = {
         call: _sql_argument(call) for call in calls
     }
+    engines: EngineReceivers | None = None
     for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
             continue
         func = node.func
-        if (
-            isinstance(func, ast.Attribute)
-            and func.attr in _DRIVER_METHODS
-            and ast.unparse(func.value) in driver_receivers
-        ):
-            if func.attr == "cursor" and _is_cursor_construction(node):
-                continue
+        if func.attr not in _DRIVER_METHODS:
+            continue
+        if func.attr == "cursor" and _is_cursor_construction(node):
+            continue
+        if driver_receivers and ast.unparse(func.value) in driver_receivers:
             candidates[node] = _sql_argument(node)
+        elif check_piccolo_engines and func.attr == "run_ddl":
+            if engines is None:
+                engines = EngineReceivers(tree, parents)
+            if engines.recognizes(func.value):
+                candidates[node] = _sql_argument(node)
 
     return [
         Diagnostic(
@@ -73,7 +89,10 @@ def check_static_sql(
                 end_column=node.end_col_offset or node.col_offset,
             ),
             message=(
-                "SQL must be a complete string literal, an unambiguous literal "
+                "run_ddl requires a complete DDL literal, an unambiguous "
+                "literal constant, or a choice between them"
+                if _is_ddl(call)
+                else "SQL must be a complete string literal, an unambiguous literal "
                 "constant, or a choice between them; bind data separately"
             ),
         )
@@ -105,14 +124,16 @@ def _is_cursor_construction(call: ast.Call) -> bool:
     )
 
 
+def _is_ddl(call: ast.Call) -> bool:
+    return isinstance(call.func, ast.Attribute) and call.func.attr == "run_ddl"
+
+
 def _sql_argument(call: ast.Call) -> ast.expr | None:
     # Starred arguments and unpacked keywords are not a statically known template.
     if call.args:
         return call.args[0]
-    return next(
-        (kw.value for kw in call.keywords if kw.arg in {"sql", "query", "template"}),
-        None,
-    )
+    keys = {"ddl"} if _is_ddl(call) else {"sql", "query", "template"}
+    return next((kw.value for kw in call.keywords if kw.arg in keys), None)
 
 
 def _is_static(expr: ast.expr | None, names: set[str]) -> bool:
