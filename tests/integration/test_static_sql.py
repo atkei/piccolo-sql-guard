@@ -170,3 +170,95 @@ def test_cursor_construction_is_distinct_from_sql_calls(
     result = run_engine([path], Config(sql_driver_receivers=["connection"]))
     assert not (result.parse_errors or result.internal_errors)
     assert len(result.diagnostics) == expected
+
+
+def test_configured_ddl_receiver_without_piccolo_import(tmp_path: Path) -> None:
+    path = tmp_path / "driver.py"
+    path.write_text(
+        """async def migrate(ctx, ddl):
+    await ctx.db.run_ddl(ddl="DROP TABLE example")
+    await ctx.db.run_ddl(ddl=ddl)
+    await ctx.db.run_ddl(**options)
+    await ctx.other.run_ddl(ddl)
+    await ctx.db.execute(ddl="not a query argument")
+"""
+    )
+    assert not run_engine([path], Config()).diagnostics
+    result = run_engine([path], Config(sql_driver_receivers=["ctx.db"]))
+    assert not (result.parse_errors or result.internal_errors)
+    assert [item.line for item in result.diagnostics] == [3, 4, 6]
+
+
+def test_ddl_requires_a_known_engine_in_scope(tmp_path: Path) -> None:
+    path = tmp_path / "engines.py"
+    path.write_text(
+        """from piccolo.engine.postgres import PostgresEngine as PG
+from piccolo.engine import Engine, SQLiteEngine
+from piccolo.engine.cockroach import CockroachEngine
+from other import engine_finder
+
+db = PG()
+db.run_ddl(make_sql())
+SQLiteEngine().run_ddl(ddl=make_sql())
+engine_finder().run_ddl(make_sql())
+
+async def migrate(db: Engine, replica: CockroachEngine):
+    await db.run_ddl(sql)
+    await replica.run_ddl(ddl=sql)
+
+async def unrelated(db):
+    engine = FakeEngine()
+    await db.run_ddl(sql)
+    await engine.run_ddl(sql)
+    await fake.engine_finder().run_ddl(sql)
+"""
+    )
+    result = run_engine([path], Config())
+    assert not (result.parse_errors or result.internal_errors)
+    assert [item.line for item in result.diagnostics] == [7, 8, 12, 13]
+
+
+def test_ddl_imports_and_receivers_do_not_leak_across_scopes(tmp_path: Path) -> None:
+    path = tmp_path / "service.py"
+    path.write_text(
+        """import piccolo.engine as pe
+
+class Service:
+    async def migrate(self, db: pe.Engine):
+        engine = pe.engine_finder()
+        await engine.run_ddl(ddl=make_sql())
+        await db.run_ddl(make_sql())
+
+async def migrate():
+    from piccolo.engine.finder import engine_finder
+    db = engine_finder()
+    await db.run_ddl(make_sql())
+
+async def unrelated(pe):
+    db = pe.engine_finder()
+    await db.run_ddl(make_sql())
+    engine_finder().run_ddl(make_sql())
+
+def ambiguous():
+    db = pe.SQLiteEngine()
+    db = replacement()
+    db.run_ddl(make_sql())
+"""
+    )
+    result = run_engine([path], Config())
+    assert not (result.parse_errors or result.internal_errors)
+    assert sorted(item.line for item in result.diagnostics) == [6, 7, 12]
+
+
+def test_only_explicit_receivers_when_piccolo_is_disabled(tmp_path: Path) -> None:
+    path = tmp_path / "disabled.py"
+    path.write_text(
+        """from piccolo.engine import engine_finder
+engine_finder().run_ddl(sql)
+ctx.db.run_ddl(sql)
+"""
+    )
+    config = Config(piccolo_modules=[], sql_driver_receivers=["ctx.db"])
+    result = run_engine([path], config)
+    assert not (result.parse_errors or result.internal_errors)
+    assert [item.line for item in result.diagnostics] == [3]
