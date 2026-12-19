@@ -82,3 +82,54 @@ manager.add_raw_backwards(apply)
     diagnostics = json.loads(result.stdout)
     assert [item["line"] for item in diagnostics] == [11, 12]
     assert all("run_ddl" in item["message"] for item in diagnostics)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "db = engine_finder()\ndef callback(): return db.run_ddl(label())",
+        "def callback(): return db.run_ddl(label())\ndb = engine_finder()",
+        "callback = lambda: db.run_ddl(label())\ndb = engine_finder()",
+        "db = engine_finder()\nclass Task: result = db.run_ddl(label())",
+        """def register():
+    db = engine_finder()
+    def helper(db):
+        return db
+    return db.run_ddl(label())""",
+    ],
+)
+def test_ddl_cli_follows_the_same_engine(tmp_path: Path, source: str) -> None:
+    path = tmp_path / "callback.py"
+    path.write_text(
+        "from piccolo.engine import engine_finder\n"
+        "def label(): return 'sample'\n"
+        f"{source}\n"
+        "def other(db): return db.run_ddl(label())\n"
+    )
+    result = _run(["--format", "json", str(path)], cwd=tmp_path)
+    assert result.returncode == 1
+    (item,) = json.loads(result.stdout)
+    assert path.read_text().splitlines()[item["line"] - 1] in source.splitlines()
+    assert "run_ddl" in item["message"]
+
+
+def test_exact_receiver_checks_a_shadowed_parameter(tmp_path: Path) -> None:
+    path = tmp_path / "callback.py"
+    path.write_text(
+        """from piccolo.engine import engine_finder
+from unittest.mock import Mock
+
+db = engine_finder()
+def label(): return "sample"
+def callback(db):
+    db.run_ddl("sample")
+    db.run_ddl(label())
+    Mock().run_ddl(label())
+"""
+    )
+    args = ["--format", "json", str(path)]
+    assert _run(args, cwd=tmp_path).returncode == 0
+    (tmp_path / "piccolo-sql-guard.toml").write_text('sql_driver_receivers = ["db"]')
+    result = _run(args, cwd=tmp_path)
+    assert result.returncode == 1
+    assert [item["line"] for item in json.loads(result.stdout)] == [8]

@@ -34,6 +34,11 @@ Default detection follows direct imports (including import aliases) from
 through a single, unconditional assignment. Parameters annotated directly
 with an imported engine class, including `Engine`, also qualify.
 
+Engine lookup follows lexical scope. A callback can refer to a module
+engine defined later in the file. Defaults, decorators and class bodies
+use the bindings available at definition time. The checker does not
+simulate when callbacks are invoked.
+
 For other receivers, including application-defined aliases such as
 `ctx.db`, list the exact expressions used in your code:
 

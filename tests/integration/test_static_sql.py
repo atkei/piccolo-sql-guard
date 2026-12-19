@@ -262,3 +262,107 @@ ctx.db.run_ddl(sql)
     result = run_engine([path], config)
     assert not (result.parse_errors or result.internal_errors)
     assert [item.line for item in result.diagnostics] == [3]
+
+
+@pytest.mark.parametrize(
+    "snippet",
+    [
+        # Independent sibling and nested bindings leave the owner unchanged.
+        """def outer():
+    def register():
+        db = engine_finder()
+        class Helper:
+            db = Mock()
+        echo = lambda db: db
+        values = [db for db in items]
+        return db.run_ddl(label())  # reported""",
+        # Defaults and decorators use the enclosing scope before parameters exist.
+        """db = engine_finder()
+@decorate(db.run_ddl(label()))  # reported
+def callback(db=db.run_ddl(label())):  # reported
+    return db.run_ddl(label())
+fn = lambda db=db.run_ddl(label()): (  # reported
+    db.run_ddl(label())
+)""",
+        # Only deferred bodies can use the later module binding.
+        """@decorate(db.run_ddl(label()))
+def callback(value=db.run_ddl(label())):
+    return db.run_ddl(label())  # reported
+fn = lambda value=db.run_ddl(label()): (
+    db.run_ddl(label())  # reported
+)
+result = (lambda: db.run_ddl(label()))()
+class Task:
+    result = db.run_ddl(label())
+db = engine_finder()""",
+        # A factory must itself be available when the engine is constructed.
+        """db = find()
+def callback():
+    db.run_ddl(label())
+    find().run_ddl(label())  # reported
+from piccolo.engine import engine_finder as find""",
+        # Method defaults use class locals. Method bodies skip the class.
+        """db = engine_finder()
+class Service:
+    db = Mock()
+    def run(self, value=db.run_ddl(label())):
+        return db.run_ddl(label())  # reported""",
+        """class Service:
+    db = engine_finder()
+    def run(self, value=db.run_ddl(label())):  # reported
+        return db.run_ddl(label())
+db = Mock()""",
+        # Local and conditional bindings block fallback to a global engine.
+        """db = engine_finder()
+def callback():
+    db.run_ddl(label())
+    db = Mock()
+def conditional():
+    if flag:
+        db = Mock()
+    db.run_ddl(label())
+values = [db.run_ddl(label()) for db in items]
+values = [db for db in db.run_ddl(label())]  # reported""",
+        # Declarations alone do not rebind an engine.
+        """db = engine_finder()
+def callback():
+    global db
+    return db.run_ddl(label())  # reported""",
+        """db = engine_finder()
+def replace():
+    global db
+    db = Mock()
+def callback():
+    return db.run_ddl(label())""",
+        """def outer():
+    db = engine_finder()
+    class Service:
+        db = Mock()
+        def replace(self):
+            nonlocal db
+            db = Mock()
+    return db.run_ddl(label())""",
+        """def outer():
+    db = Mock()
+    def replace():
+        nonlocal db
+        db = engine_finder()
+        return db.run_ddl(label())""",
+    ],
+)
+def test_ddl_receiver_scope(tmp_path: Path, snippet: str) -> None:
+    path = tmp_path / "scope.py"
+    source = (
+        "from piccolo.engine import engine_finder\n"
+        "from unittest.mock import Mock\n"
+        "def label(): return 'sample'\n"
+        f"{snippet}\n"
+    )
+    path.write_text(source)
+    result = run_engine([path], Config())
+    assert not (result.parse_errors or result.internal_errors)
+    assert sorted(item.line for item in result.diagnostics) == [
+        i
+        for i, line in enumerate(source.splitlines(), 1)
+        if line.endswith("# reported")
+    ]
